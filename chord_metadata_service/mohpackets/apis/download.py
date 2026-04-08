@@ -1,6 +1,6 @@
 from http import HTTPStatus
 
-from django.db.models import Q
+from django.db.models import CharField, Count, Q, Value
 from ninja import Router
 
 from chord_metadata_service.mohpackets.models import (
@@ -109,12 +109,15 @@ def search_clinical_data(request, filters: DownloadFilterSchema):
     querysets_to_download = {}
     record_counts = {}
 
+    # Initialize all record counts to 0
+    for name in models_to_query:
+        record_counts[name] = 0
+
     if not filtered_donor_uuids:
-        # If no donors match, all counts are 0
-        for name in models_to_query:
-            record_counts[name] = 0
+        # If no donors match, counts are already 0
         message = "No matching records found for the given criteria."
     else:
+        union_qs = None
         for name, model in models_to_query.items():
             filter_kwargs = {}
             if name == "donors":
@@ -123,10 +126,26 @@ def search_clinical_data(request, filters: DownloadFilterSchema):
                 filter_kwargs["donor_uuid__in"] = filtered_donor_uuids
 
             qs = model.objects.filter(**filter_kwargs)
-            record_counts[name] = qs.count()
+
+            # Build query for count
+            count_qs = qs.order_by().annotate(
+                model_name=Value(name, output_field=CharField())
+            ).values("model_name").annotate(count=Count("uuid"))
+
+            if union_qs is None:
+                union_qs = count_qs
+            else:
+                union_qs = union_qs.union(count_qs, all=True)
+
             # Only store the full queryset if detailed data is requested
             if not filters.summary_only:
                 querysets_to_download[name] = qs
+
+        # Execute union query once to get all counts
+        if union_qs is not None:
+            for row in union_qs:
+                record_counts[row["model_name"]] = row["count"]
+
         message = f"Found {donor_count} matching donors."
 
     # 3. --- Construct Response ---
