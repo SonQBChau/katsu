@@ -135,14 +135,8 @@ class GETTestCase(BaseTestCase):
         self.assertEqual(response.status_code, HTTPStatus.MOVED_PERMANENTLY)
 
 
-# OTHERS
-# ------
-class OthersTestCase(BaseTestCase):
-    def setUp(self):
-        super().setUp()
-        self.donor_url = "/v3/authorized/donors/"
-
-    def test_get_datasets_match_permission(self):
+class DonorPermissionMixin:
+    def check_get_datasets_match_permission(self):
         """
         Test that the response datasets match the authorized datasets for each user.
 
@@ -171,7 +165,18 @@ class OthersTestCase(BaseTestCase):
             response = response.json()
             response_data = [donor["submitter_donor_id"] for donor in response["items"]]
 
-            self.assertEqual(response_data, expected_donors)
+            self.assertEqual(sorted(response_data), sorted(expected_donors))
+
+
+# OTHERS
+# ------
+class OthersTestCase(DonorPermissionMixin, BaseTestCase):
+    def setUp(self):
+        super().setUp()
+        self.donor_url = "/v3/authorized/donors/"
+
+    def test_get_datasets_match_permission(self):
+        self.check_get_datasets_match_permission()
 
     def test_post_request_405(self):
         """
@@ -491,41 +496,13 @@ class DonorExplorerTestCase(BaseTestCase):
 
 # QUERY API
 # ------------
-class DonorQueryTestCase(BaseTestCase):
+class DonorQueryTestCase(DonorPermissionMixin, BaseTestCase):
     def setUp(self):
         super().setUp()
         self.donor_url = "/v3/authorized/query/"
 
     def test_get_datasets_match_permission(self):
-        """
-        Test that the response datasets match the authorized datasets for each user.
-
-        Testing Strategy:
-        - Get a list of donors associated with datasets of each user
-        - Call the endpoint to get all donors
-        - Verify that the response datasets match the donors in the authorized datasets
-          for each of the test users.
-        """
-        for user in self.users:
-            authorized_datasets = settings.LOCAL_OPA_DATASET.get(user.token, {}).get(
-                "read_datasets", []
-            )
-            # get donors from the database
-            expected_donors = list(
-                Donor.objects.filter(program_id__in=authorized_datasets).values_list(
-                    "submitter_donor_id", flat=True
-                )
-            )
-
-            # get donors from the api
-            response = self.client.get(
-                self.donor_url,
-                HTTP_AUTHORIZATION=f"Bearer {user.token}",
-            )
-            response = response.json()
-            response_data = [donor["submitter_donor_id"] for donor in response["items"]]
-
-            self.assertEqual(sorted(response_data), sorted(expected_donors))
+        self.check_get_datasets_match_permission()
 
     def test_post_request_405(self):
         """
