@@ -1283,28 +1283,6 @@ class AllSynthBiomarkerFactory(SynthBiomarkerFactory):
                 "month_interval": test_month_int,
             }
 
-    @factory.post_generation
-    def set_percents(self, create, extracted, **kwargs):
-        if self.er_status in [
-            "Cannot be determined",
-            "Negative",
-            "Not applicable",
-            "Unknown",
-        ]:
-            self.er_percent_positive = None
-        else:
-            self.er_percent_positive = round(random.random() * 100, 2)
-        if self.pr_status in [
-            "Cannot be determined",
-            "Negative",
-            "Not applicable",
-            "Unknown",
-        ]:
-            self.pr_percent_positive = None
-        else:
-            self.pr_percent_positive = round(random.random() * 100, 2)
-
-
 class SynthComorbidityFactory(ComorbidityFactory):
     prior_malignancy = factory.Faker("random_element", elements=SYNTH_VAL.UBOOLEAN)
     laterality_of_prior_malignancy = None
